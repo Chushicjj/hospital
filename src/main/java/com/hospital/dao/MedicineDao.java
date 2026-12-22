@@ -52,12 +52,15 @@ public class MedicineDao extends BaseDao {
     }
 
     public List<String> listCategories() {
-        List<String> categories = new ArrayList<String>();
-        for (Medicine medicine : queryList(BASE_SELECT + "WHERE m.category IS NOT NULL "
-                + "GROUP BY m.category ORDER BY m.category", MAPPER)) {
-            categories.add(medicine.getCategory());
-        }
-        return categories;
+        // 用 DISTINCT 而不是 GROUP BY：MySQL 8 默认开启 ONLY_FULL_GROUP_BY，
+        // 原先 SELECT 整行再按 category 分组会被拒绝；这里只需要分类名本身。
+        return queryList("SELECT DISTINCT m.category FROM medicine m WHERE m.category IS NOT NULL "
+                + "ORDER BY m.category", new RowMapper<String>() {
+            @Override
+            public String map(ResultSet rs) throws SQLException {
+                return rs.getString(1);
+            }
+        });
     }
 
     public boolean existsCode(String code, Integer excludeId) {
