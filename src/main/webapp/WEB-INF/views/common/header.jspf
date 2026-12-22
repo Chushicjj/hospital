@@ -1,0 +1,100 @@
+<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
+<%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
+<fmt:setLocale value="zh_CN"/>
+<fmt:setTimeZone value="Asia/Shanghai"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<c:set var="loginUser" value="${sessionScope.loginUser}"/>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${empty pageTitle ? '仁和医院信息管理系统' : pageTitle} · 仁和医院</title>
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261214-4">
+</head>
+<body data-ctx="${ctx}">
+<div class="layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <h1>仁和医院</h1>
+            <span>Hospital MIS</span>
+        </div>
+        <nav class="nav">
+            <div class="nav-group">工作台</div>
+            <a href="${ctx}/dashboard" class="${activeMenu eq 'dashboard' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的首页' : '门诊工作台'}
+            </a>
+
+            <div class="nav-group">就诊业务</div>
+            <a href="${ctx}/appointments" class="${activeMenu eq 'appointments' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的挂号' : '挂号管理'}
+            </a>
+            <a href="${ctx}/records" class="${activeMenu eq 'records' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的病历' : '病历管理'}
+            </a>
+            <a href="${ctx}/prescriptions" class="${activeMenu eq 'prescriptions' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的处方' : '处方管理'}
+            </a>
+            <a href="${ctx}/admissions" class="${activeMenu eq 'admissions' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的住院' : '住院管理'}
+            </a>
+            <a href="${ctx}/bills" class="${activeMenu eq 'bills' ? 'active' : ''}">
+                <span class="dot"></span>${loginUser.patient ? '我的费用' : '收费管理'}
+            </a>
+
+            <c:if test="${not loginUser.patient}">
+                <div class="nav-group">档案与资源</div>
+                <a href="${ctx}/patients" class="${activeMenu eq 'patients' ? 'active' : ''}">
+                    <span class="dot"></span>患者档案
+                </a>
+                <a href="${ctx}/doctors" class="${activeMenu eq 'doctors' ? 'active' : ''}">
+                    <span class="dot"></span>医生管理
+                </a>
+                <a href="${ctx}/departments" class="${activeMenu eq 'departments' ? 'active' : ''}">
+                    <span class="dot"></span>科室管理
+                </a>
+                <a href="${ctx}/medicines" class="${activeMenu eq 'medicines' ? 'active' : ''}">
+                    <span class="dot"></span>药品与库存
+                </a>
+            </c:if>
+
+            <c:if test="${loginUser.admin}">
+                <div class="nav-group">系统管理</div>
+                <a href="${ctx}/users" class="${activeMenu eq 'users' ? 'active' : ''}">
+                    <span class="dot"></span>员工账号
+                </a>
+            </c:if>
+        </nav>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <h2>${empty pageHeading ? pageTitle : pageHeading}</h2>
+            <div class="meta">
+                <span>在线 ${empty onlineCount ? '1' : onlineCount} 人</span>
+                <span class="who">${loginUser.realName}</span>
+                <span class="badge-role">${loginUser.roleName}</span>
+                <a href="${ctx}/profile">个人中心</a>
+                <form method="post" action="${ctx}/logout" style="display:inline"
+                      onsubmit="return confirm('确定要退出登录吗？');">
+                    <input type="hidden" name="_csrf" value="${sessionScope.csrfToken}">
+                    <button type="submit" class="btn btn-sm">退出</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="content">
+            <c:if test="${not empty sessionScope.flashSuccess}">
+                <div class="alert alert-ok">
+                    <span>✔</span><span>${fn:escapeXml(sessionScope.flashSuccess)}</span>
+                </div>
+                <c:remove var="flashSuccess" scope="session"/>
+            </c:if>
+            <c:if test="${not empty sessionScope.flashError}">
+                <div class="alert alert-error">
+                    <span>✖</span><span>${fn:escapeXml(sessionScope.flashError)}</span>
+                </div>
+                <c:remove var="flashError" scope="session"/>
+            </c:if>

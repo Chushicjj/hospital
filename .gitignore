@@ -1,0 +1,25 @@
+# Maven 构建产物
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# 日志、上传与系统文件
+*.log
+logs/
+uploads/
+Thumbs.db
+.DS_Store
+
+# 本地协作/助手工作区数据
+.workbuddy/
+
+# 环境与敏感配置
+.env
+.env.*
+*.local.properties
