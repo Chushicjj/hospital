@@ -8,7 +8,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>患者注册 · 仁和医院</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261222-1">
 </head>
 <body>
 <div class="auth-wrap">
@@ -87,6 +87,6 @@
         </div>
     </div>
 </div>
-<script src="${ctx}/static/js/app.js"></script>
+<script src="${ctx}/static/js/app.js?v=20261222-1"></script>
 </body>
 </html>

@@ -12,14 +12,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty pageTitle ? '仁和医院信息管理系统' : pageTitle} · 仁和医院</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261214-4">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261222-1">
 </head>
 <body data-ctx="${ctx}">
 <div class="layout">
     <aside class="sidebar">
         <div class="brand">
             <h1>仁和医院</h1>
-            <span>Hospital MIS</span>
+            <span>医院信息管理系统</span>
         </div>
         <nav class="nav">
             <div class="nav-group">工作台</div>
@@ -75,7 +75,9 @@
             <div class="meta">
                 <span>在线 ${empty onlineCount ? '1' : onlineCount} 人</span>
                 <span class="who">${fn:escapeXml(loginUser.realName)}</span>
-                <span class="badge-role">${fn:escapeXml(loginUser.roleName)}</span>
+                <c:if test="${loginUser.roleName ne loginUser.realName}">
+                    <span class="badge-role">${fn:escapeXml(loginUser.roleName)}</span>
+                </c:if>
                 <a href="${ctx}/profile">个人中心</a>
                 <form method="post" action="${ctx}/logout" style="display:inline"
                       onsubmit="return confirm('确定要退出登录吗？');">

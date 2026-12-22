@@ -8,7 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <title>403 · 无权访问</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261222-1">
 </head>
 <body>
 <div class="auth-wrap">
