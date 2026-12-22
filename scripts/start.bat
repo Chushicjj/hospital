@@ -9,7 +9,9 @@ REM  可在系统环境变量中配置 JAVA_HOME / CATALINA_HOME，否则使用�
 REM =====================================================================
 
 if "%JAVA_HOME%"=="" set "JAVA_HOME=C:\Users\Administrator\.jdks\corretto-1.8.0_504"
-if "%CATALINA_HOME%"=="" set "CATALINA_HOME=C:\Users\Administrator\dev\apache-tomcat-9.0.89"
+if "%CATALINA_HOME%"=="" if exist "C:\Users\Administrator\dev\apache-tomcat-9.0.89\bin\catalina.bat" set "CATALINA_HOME=C:\Users\Administrator\dev\apache-tomcat-9.0.89"
+if "%CATALINA_HOME%"=="" if exist "D:\soft\apache-tomcat-9.0.37\bin\catalina.bat" set "CATALINA_HOME=D:\soft\apache-tomcat-9.0.37"
+if "%CATALINA_HOME%"=="" if exist "D:\apache-tomcat-9.0.121\bin\catalina.bat" set "CATALINA_HOME=D:\apache-tomcat-9.0.121"
 
 if not exist "%JAVA_HOME%\bin\java.exe" (
     echo [错误] 未找到 JDK，请先设置 JAVA_HOME 环境变量
@@ -33,7 +35,7 @@ echo       已复制到 %CATALINA_HOME%\webapps\
 
 echo [2/2] 启动 Tomcat（关闭本窗口将停止服务）...
 echo.
-echo   访问地址：http://localhost:8080/hospital/login
+echo   访问地址：http://localhost:端口/hospital/login（端口以 Tomcat conf\server.xml 为准，默认 8080）
 echo   管理员 admin / 123456 ，医生 zhangwei / 123456
 echo.
 cd /d "%CATALINA_HOME%\bin"

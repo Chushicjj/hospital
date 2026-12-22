@@ -12,6 +12,7 @@ import com.hospital.entity.Doctor;
 import com.hospital.entity.Patient;
 import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
+import com.hospital.exception.DataAccessException;
 import com.hospital.exception.ForbiddenException;
 import com.hospital.util.AppLog;
 import com.hospital.util.BillNoUtil;
@@ -118,17 +119,26 @@ public class AdmissionService {
         bill.setAmount(depositAmount);
         bill.setStatus(Constants.BILL_UNPAID);
 
-        int admissionId = DBUtil.inTransaction(new DBUtil.TxCallback<Integer>() {
-            @Override
-            public Integer execute(Connection conn) {
-                int id = admissionDao.insert(conn, admission);
-                if (depositAmount.compareTo(BigDecimal.ZERO) > 0) {
-                    bill.setBizId(id);
-                    billDao.insert(conn, bill);
+        int admissionId;
+        try {
+            admissionId = DBUtil.inTransaction(new DBUtil.TxCallback<Integer>() {
+                @Override
+                public Integer execute(Connection conn) {
+                    int id = admissionDao.insert(conn, admission);
+                    if (depositAmount.compareTo(BigDecimal.ZERO) > 0) {
+                        bill.setBizId(id);
+                        billDao.insert(conn, bill);
+                    }
+                    return id;
                 }
-                return id;
+            });
+        } catch (DataAccessException e) {
+            // 并发登记时由 uk_adm_active_patient / uk_adm_active_bed 兜底
+            if (DBUtil.isDuplicateKey(e)) {
+                throw new BusinessException("该患者已在院或该床位已被占用，请刷新后重试");
             }
-        });
+            throw e;
+        }
         AppLog.audit("ADMISSION", operator.getUsername(), "admit",
                 "patient=" + patient.getName() + ", bed=" + bed + ", deposit=" + depositAmount);
         return admissionId;

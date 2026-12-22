@@ -13,6 +13,25 @@ jobs:
     name: Build and publish release
     runs-on: ubuntu-latest
 
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: "123456"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p123456"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      HOSPITAL_TEST_DB_HOST: 127.0.0.1
+      HOSPITAL_TEST_DB_PORT: "3306"
+      HOSPITAL_TEST_DB_USERNAME: root
+      HOSPITAL_TEST_DB_PASSWORD: "123456"
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4

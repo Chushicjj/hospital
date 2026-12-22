@@ -34,17 +34,21 @@ public final class DBUtil {
     private DBUtil() {
     }
 
-    /** 从 classpath 读取 db.properties。 */
+    /**
+     * 从 classpath 读取默认配置，并按优先级依次覆盖：
+     * db.properties（可提交的默认值）→ db.local.properties（本机私密配置，不入库）
+     * → 环境变量（部署平台注入）→ JVM 参数（最高优先级）。
+     */
     private static Properties loadConfig() {
         Properties props = new Properties();
-        try (InputStream in = DBUtil.class.getClassLoader().getResourceAsStream("db.properties")) {
-            if (in != null) {
-                props.load(in);
-            }
-        } catch (IOException e) {
-            throw new IllegalStateException("读取 db.properties 失败", e);
-        }
-        // JVM 参数优先级高于配置文件，便于现场临时切换数据库
+        loadResource(props, "db.properties");
+        loadResource(props, "db.local.properties");
+        // 环境变量便于 CI/容器部署，无需把口令写进仓库
+        overrideEnv(props, "jdbc.url", "HOSPITAL_DB_URL");
+        overrideEnv(props, "jdbc.username", "HOSPITAL_DB_USERNAME");
+        overrideEnv(props, "jdbc.password", "HOSPITAL_DB_PASSWORD");
+        overrideEnv(props, "upload.dir", "HOSPITAL_UPLOAD_DIR");
+        // JVM 参数优先级最高，便于现场临时切换数据库
         override(props, "jdbc.url");
         override(props, "jdbc.username");
         override(props, "jdbc.password");
@@ -52,11 +56,43 @@ public final class DBUtil {
         return props;
     }
 
+    private static void loadResource(Properties props, String name) {
+        try (InputStream in = DBUtil.class.getClassLoader().getResourceAsStream(name)) {
+            if (in != null) {
+                props.load(in);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("读取 " + name + " 失败", e);
+        }
+    }
+
+    private static void overrideEnv(Properties props, String key, String envName) {
+        String value = System.getenv(envName);
+        if (value != null && !value.trim().isEmpty()) {
+            props.setProperty(key, value.trim());
+        }
+    }
+
     private static void override(Properties props, String key) {
         String value = System.getProperty(key);
         if (value != null && !value.trim().isEmpty()) {
             props.setProperty(key, value);
         }
+    }
+
+    /** 判断异常链中是否包含数据库唯一键冲突（MySQL 错误码 1062 / SQLState 23000）。 */
+    public static boolean isDuplicateKey(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof SQLException) {
+                SQLException sqlException = (SQLException) current;
+                if (sqlException.getErrorCode() == 1062 || "23000".equals(sqlException.getSQLState())) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /** 初始化连接池（应用启动时由监听器调用，多次调用是幂等的）。 */

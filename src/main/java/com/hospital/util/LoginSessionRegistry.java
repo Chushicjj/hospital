@@ -60,6 +60,26 @@ public final class LoginSessionRegistry {
         }
     }
 
+    /**
+     * 强制下线指定账号：移除登记并使原会话立即失效。
+     *
+     * <p>用于禁用账号、管理员重置密码、删除账号等场景，避免已登录会话继续操作。
+     * 会话可能已被容器回收，失效时抛出的 IllegalStateException 直接忽略。
+     */
+    public static void invalidate(Integer userId) {
+        if (userId == null) {
+            return;
+        }
+        HttpSession session = ONLINE.remove(userId);
+        if (session != null) {
+            try {
+                session.invalidate();
+            } catch (IllegalStateException ignored) {
+                // 会话已失效或已超时，无需重复处理
+            }
+        }
+    }
+
     private static boolean isActive(HttpSession session) {
         try {
             // 会话已失效时 getLastAccessedTime 会抛 IllegalStateException；

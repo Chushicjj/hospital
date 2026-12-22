@@ -57,16 +57,23 @@ scripts\start.bat
 
 ### 数据库连接配置
 
-`src/main/resources/db.properties`，现场只需改三项：
+仓库中的 `src/main/resources/db.properties` 只保留非敏感默认值（`jdbc.password` 为空）。本机首次运行请复制示例文件并填写密码：
 
-```properties
-jdbc.url=jdbc:mysql://127.0.0.1:3306/hospital_db?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
-jdbc.username=root
-jdbc.password=123456
+```bash
+cp src/main/resources/db.local.properties.example src/main/resources/db.local.properties
+# 编辑 db.local.properties 写入本机 MySQL 密码（该文件已被 .gitignore 忽略，不会提交）
 ```
 
-也可用 JVM 参数覆盖（不改代码即可换库）：`-Djdbc.url=... -Djdbc.username=... -Djdbc.password=...`。
-改完 `db.properties` 需重新 `mvn package` 并替换 war。
+配置优先级从低到高：`db.properties` → `db.local.properties` → 环境变量 → JVM 参数：
+
+```bash
+# 环境变量（CI / 容器部署推荐）
+HOSPITAL_DB_URL=... HOSPITAL_DB_USERNAME=root HOSPITAL_DB_PASSWORD=123456
+# 或 JVM 参数
+-Djdbc.url=... -Djdbc.username=root -Djdbc.password=123456
+```
+
+改完配置需重新 `mvn package` 并替换 war（JVM 参数无需重新打包）。
 
 ---
 
@@ -96,7 +103,8 @@ jdbc.password=123456
 - **单账号单会话**：同一账号已在其他终端登录时提示「会话已占用」，退出或会话超时后自动释放
 - 会话固定防护（登录后销毁旧 session 并重建）；登录成功后失败计数清零
 - 患者自助注册（账号 + 患者档案同一事务写入，用户名／身份证唯一，可选填邮箱）
-- 找回密码：**邮箱验证 / 密保问题 / 预留手机号** 三种方式，校验通过后重置为随机密码并解除当日锁定
+- 找回密码：**邮箱验证 / 密保问题 / 预留手机号** 三种方式，每次找回均需图形验证码，同一会话 15 分钟内连续失败 5 次锁定；校验通过后重置为随机密码、解除当日登录锁定并使原在线会话失效
+- 账号安全联动：禁用/删除账号、管理员重置密码、变更角色后原在线会话立即失效；每次受保护请求都会核对账号最新状态与角色
 - 个人中心：修改资料、设置／修改密保问题与答案（独立盐哈希存储）、修改密码（校验原密码）
 - 全局异常处理：业务异常 → 提示页，越权 → 403，未知异常 → 500 + 异常编号
 - 访问日志、业务审计日志、在线人数统计
@@ -161,7 +169,7 @@ hospital/
     │       ├── WEB-INF/views/       34 个 JSP（EL + JSTL，无 scriptlet）
     │       ├── WEB-INF/tags/        pagination.tag 分页组件
     │       └── static/              app.css、app.js
-    └── test/java/com/hospital/      4 个 JUnit 测试类（20 个用例）
+    └── test/java/com/hospital/      10 个 JUnit 测试类（44 个用例：工具类单测 + Service 集成测试）
 ```
 
 ---
@@ -188,7 +196,7 @@ hospital/
 | 验证码、找回密码 | 图形验证码（5 分钟有效）；邮箱／密保问题／手机号找回；密保答案 PBKDF2 加盐哈希 | 登录页、找回页、个人中心 |
 | Cookie 记住用户名 + 三次错误锁定 + 单会话占用 | `remember_username` Cookie、`failed_count/failed_date` 当日计数、`LoginSessionRegistry` 会话登记 | 登录页、`sys_user` 表、双浏览器登录 |
 | Ajax 无刷新 + JSON | 患者联想、用户名校验、图表接口 | 挂号／住院表单输入即搜 |
-| JUnit 测试 | 4 个测试类、20 个用例，覆盖密码、校验、分页、JSON | `mvn test` |
+| JUnit 测试 | 4 个工具类单测 + 6 个 Service 集成测试类，共 44 个用例（测试库 `hospital_db_test` 自动重建） | `mvn test` |
 | 提交记录 | 建议按功能分次提交 | `git log` |
 
 ### 扣分项自查
@@ -203,9 +211,11 @@ hospital/
 ## 七、测试与验收
 
 ```bash
-mvn test          # 运行单元测试，输出测试结果
-mvn package       # 生成 target/hospital.war
+mvn test          # 运行 44 个用例：20 个工具类单测 + 24 个 Service/DAO 集成测试
+mvn package       # 运行测试并生成 target/hospital.war
 ```
+
+> 集成测试使用独立测试库 `hospital_db_test`（每个用例前自动按 `sql/hospital_db.sql` 重建，不会影响开发库 `hospital_db`）；要求本机 MySQL 可用，可用 `HOSPITAL_TEST_DB_HOST/PORT/USERNAME/PASSWORD/NAME` 环境变量覆盖连接参数。本机没有 MySQL 时会自动跳过集成测试，CI 环境则会直接失败。
 
 验收建议按此顺序演示（约 5 分钟）：
 
@@ -215,8 +225,9 @@ mvn package       # 生成 target/hospital.war
 4. 退出，用 `zhangwei` 登录 → 待就诊列表「接诊」→ 写病历 → 开处方（选 3 种药）→ 库存减少、生成药费单
 5. 用 `wangfang` 登录 → 收费页完成缴费 → 状态变「已缴费」
 6. 用 `patient01` 登录 → 只能看到自己的数据；手工访问 `/patients/view?id=2` → 403
-7. 药品库存改为 0 后再开方 → 提示库存不足且**数据已回滚**（无半条处方）
-8. 登录安全演示：勾选「记住用户名」登录 → 关闭浏览器再开登录页自动回填；同一账号在另一浏览器登录 → 提示「会话已占用」；用 `patient02` 连续输错 3 次密码 → 提示今日已锁定，第 4 次输对也被拒绝；打开「忘记密码」用邮箱 `patient02@renhe.com` 或密保问题（答案 `南京`）重置 → 得到随机新密码并可正常登录
+7. 药品库存改为 0 后再开方 → 提示库存不足且**数据已回滚**（无半条处方）；管理员对未发药处方费用退费 → 处方标记「已退费」、库存回退；对已发药处方退费被拒绝
+8. 登录安全演示：勾选「记住用户名」登录 → 关闭浏览器再开登录页自动回填；同一账号在另一浏览器登录 → 提示「会话已占用」；用 `patient02` 连续输错 3 次密码 → 提示今日已锁定，第 4 次输对也被拒绝；打开「忘记密码」（需输入图形验证码）用邮箱 `patient02@renhe.com` 或密保问题（答案 `南京`）重置 → 得到随机新密码并可正常登录
+9. 账号联动演示：`admin` 在账号管理中禁用/重置某个已登录账号 → 原会话再访问任意页面立即被踢回登录页并提示登录失效
 
 ---
 
@@ -224,7 +235,7 @@ mvn package       # 生成 target/hospital.war
 
 | 现象 | 处理 |
 |---|---|
-| 启动报 `Communications link failure` | MySQL 未启动，或 `db.properties` 账号密码不对 |
+| 启动报 `Communications link failure`，或提示用户名/密码为空 | MySQL 未启动，或未创建 `src/main/resources/db.local.properties`（复制 `.example` 填写口令），或环境变量未配置 |
 | 页面中文乱码 | 确认数据库 `utf8mb4`、连接串含 `characterEncoding=utf8`，且 `web.xml` 的 `request-character-encoding` 未被改动 |
 | 访问 404 | 应用上下文是 `/hospital`，地址应为 `http://localhost:8080/hospital/login` |
 | 端口 8080 被占用 | 改 `conf/server.xml` 中 Connector 的 port |
@@ -276,8 +287,8 @@ git push origin main --tags
 
 | 工作流 | 触发条件 | 作用 |
 |---|---|---|
-| `.github/workflows/ci.yml` | 推送 `main`、PR、手动触发 | JDK 8 下运行 `mvn clean package`（含单元测试），上传 war 构建产物 |
-| `.github/workflows/release.yml` | 推送 `v*` 标签 | 构建并创建 GitHub Release，附带 `hospital.war` 与自动生成的发布说明 |
+| `.github/workflows/ci.yml` | 推送 `main`、PR、手动触发 | 启动 MySQL 8 服务容器，JDK 8 下运行 `mvn clean package`（含 44 个单测/集成测试）；再下载 Tomcat 9 部署 war 执行 `scripts/ci-smoke.sh` 验证登录页 200 与未登录 302 拦截；上传 war 构建产物 |
+| `.github/workflows/release.yml` | 推送 `v*` 标签 | 启动 MySQL 8 服务容器运行全部测试并打包，创建 GitHub Release，附带 `hospital.war` 与自动生成的发布说明 |
 
-> `.workbuddy/`、`target/`、IDE 配置、日志与上传文件已加入 `.gitignore`，不会提交到仓库。
+> 数据库真实口令通过 `db.local.properties` 或 `HOSPITAL_DB_*` 环境变量注入，仓库只提交 `db.local.properties.example`；`.workbuddy/`、`target/`、IDE 配置、日志与上传文件已加入 `.gitignore`，不会提交到仓库。
 

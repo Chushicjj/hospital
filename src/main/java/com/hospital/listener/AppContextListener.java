@@ -28,7 +28,7 @@ public class AppContextListener implements ServletContextListener, HttpSessionLi
         System.setProperty("java.awt.headless", "true");
         ServletContext context = event.getServletContext();
         context.setAttribute("appName", "仁和医院信息管理系统");
-        context.setAttribute("appVersion", "1.0.0");
+        context.setAttribute("appVersion", "1.1.0");
         context.setAttribute("startTime", new Date());
         try {
             DBUtil.init();

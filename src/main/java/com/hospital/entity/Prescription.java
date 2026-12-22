@@ -122,11 +122,21 @@ public class Prescription implements Serializable {
     }
 
     public String getStatusText() {
-        return "DISPENSED".equals(status) ? "已发药" : "待发药";
+        if ("DISPENSED".equals(status)) {
+            return "已发药";
+        }
+        if ("REFUNDED".equals(status)) {
+            return "已退费";
+        }
+        return "待发药";
     }
 
     public boolean isDispensed() {
         return "DISPENSED".equals(status);
+    }
+
+    public boolean isRefunded() {
+        return "REFUNDED".equals(status);
     }
 
     public int getItemCount() {

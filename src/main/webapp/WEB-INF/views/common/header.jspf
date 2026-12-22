@@ -74,8 +74,8 @@
             <h2>${empty pageHeading ? pageTitle : pageHeading}</h2>
             <div class="meta">
                 <span>在线 ${empty onlineCount ? '1' : onlineCount} 人</span>
-                <span class="who">${loginUser.realName}</span>
-                <span class="badge-role">${loginUser.roleName}</span>
+                <span class="who">${fn:escapeXml(loginUser.realName)}</span>
+                <span class="badge-role">${fn:escapeXml(loginUser.roleName)}</span>
                 <a href="${ctx}/profile">个人中心</a>
                 <form method="post" action="${ctx}/logout" style="display:inline"
                       onsubmit="return confirm('确定要退出登录吗？');">

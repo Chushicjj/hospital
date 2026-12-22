@@ -82,6 +82,17 @@
                                value="${fn:escapeXml(param.phone)}" placeholder="账号预留的手机号">
                     </div>
 
+                    <div class="field">
+                        <label for="forgotCaptcha">图形验证码</label>
+                        <div class="captcha-row">
+                            <input type="text" id="forgotCaptcha" name="captcha" placeholder="不区分大小写"
+                                   required maxlength="4" autocomplete="off">
+                            <img id="forgotCaptchaImg" src="${ctx}/captcha" alt="验证码" title="点击刷新"
+                                 onclick="this.src='${ctx}/captcha?t=' + new Date().getTime();">
+                        </div>
+                        <span class="help">每次找回均需输入验证码；连续失败 5 次将锁定 15 分钟</span>
+                    </div>
+
                     <button type="submit" class="btn btn-primary">重置密码</button>
                 </form>
             </c:if>
@@ -116,8 +127,12 @@
         fetch(CTX + '/api/security-question?username=' + encodeURIComponent(username), {
             headers: {'Accept': 'application/json'}
         }).then(function (res) { return res.json(); }).then(function (data) {
-            questionBox.textContent = data.found ? data.question
-                    : '该账号未设置密保问题，请改用邮箱或手机号找回';
+            if (data.message) {
+                questionBox.textContent = data.message;
+            } else {
+                questionBox.textContent = data.found ? data.question
+                        : '该账号未设置密保问题，请改用邮箱或手机号找回';
+            }
         }).catch(function () {
             questionBox.textContent = '查询失败，请稍后重试';
         });

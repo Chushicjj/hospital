@@ -12,6 +12,7 @@ import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
 import com.hospital.util.AppLog;
 import com.hospital.util.DBUtil;
+import com.hospital.util.LoginSessionRegistry;
 import com.hospital.util.PageResult;
 import com.hospital.util.PasswordUtil;
 import com.hospital.util.Roles;
@@ -152,6 +153,7 @@ public class DoctorService {
                 return null;
             }
         });
+        LoginSessionRegistry.invalidate(userId);
         AppLog.audit("DOCTOR", operator.getUsername(), "delete", doctor.getRealName() + "/userId=" + userId);
     }
 

@@ -5,6 +5,7 @@ import com.hospital.dao.UserDao;
 import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
 import com.hospital.util.AppLog;
+import com.hospital.util.LoginSessionRegistry;
 import com.hospital.util.PageResult;
 import com.hospital.util.PasswordUtil;
 import com.hospital.util.Roles;
@@ -94,6 +95,8 @@ public class UserService {
                 && countAdmins() <= 1) {
             throw new BusinessException("系统至少保留一名管理员");
         }
+        String oldRole = existing.getRole();
+        int oldStatus = existing.getStatus() == null ? 1 : existing.getStatus();
         existing.setUsername(username);
         existing.setRealName(realName);
         existing.setRole(role);
@@ -102,10 +105,17 @@ public class UserService {
         existing.setEmail(email);
         existing.setStatus(form.getStatus() == null ? existing.getStatus() : form.getStatus());
         userDao.update(existing);
-        if (!ValidationUtil.isBlank(password)) {
+        boolean passwordChanged = !ValidationUtil.isBlank(password);
+        if (passwordChanged) {
             String pwd = ValidationUtil.password(password);
             String salt = PasswordUtil.generateSalt();
             userDao.updatePassword(existing.getId(), PasswordUtil.hash(pwd, salt), salt);
+        }
+        // 角色变更、被禁用或密码被管理员重置时，立即踢掉该账号已登录会话
+        int newStatus = existing.getStatus() == null ? 1 : existing.getStatus();
+        if (passwordChanged || newStatus != 1 || !oldRole.equals(existing.getRole())
+                || oldStatus != newStatus) {
+            LoginSessionRegistry.invalidate(existing.getId());
         }
         AppLog.audit("USER", operator.getUsername(), "update", username + "/" + role);
     }
@@ -171,6 +181,7 @@ public class UserService {
             throw new BusinessException("该账号关联医生档案，请先在「医生管理」中删除医生");
         }
         userDao.delete(id);
+        LoginSessionRegistry.invalidate(id);
         AppLog.audit("USER", operator.getUsername(), "delete", user.getUsername());
     }
 
@@ -185,6 +196,10 @@ public class UserService {
             throw new BusinessException("系统至少保留一名可用管理员");
         }
         userDao.updateStatus(id, newStatus);
+        if (newStatus == 0) {
+            // 禁用账号后立即让原在线会话失效
+            LoginSessionRegistry.invalidate(id);
+        }
         AppLog.audit("USER", operator.getUsername(), "toggle",
                 user.getUsername() + " -> " + (newStatus == 1 ? "启用" : "禁用"));
     }

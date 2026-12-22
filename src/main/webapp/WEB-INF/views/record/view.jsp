@@ -56,7 +56,7 @@
                             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                                 <div>
                                     <strong>处方 #${pres.id}</strong>
-                                    <span class="tag ${pres.dispensed ? 'tag-ok' : 'tag-warn'}">${pres.statusText}</span>
+                                    <span class="tag ${pres.dispensed ? 'tag-ok' : (pres.refunded ? '' : 'tag-warn')}">${pres.statusText}</span>
                                 </div>
                                 <div>￥<fmt:formatNumber value="${pres.totalAmount}" pattern="#,##0.00"/> ·
                                     <a href="${ctx}/prescriptions/view?id=${pres.id}">查看明细</a>

@@ -40,12 +40,12 @@
                         <td>${fn:escapeXml(item.deptName)}</td>
                         <td style="max-width:200px;">${fn:escapeXml(item.diagnosis)}</td>
                         <td class="num">￥<fmt:formatNumber value="${item.totalAmount}" pattern="#,##0.00"/></td>
-                        <td><span class="tag ${item.dispensed ? 'tag-ok' : 'tag-warn'}">${item.statusText}</span></td>
+                        <td><span class="tag ${item.dispensed ? 'tag-ok' : (item.refunded ? '' : 'tag-warn')}">${item.statusText}</span></td>
                         <td><fmt:formatDate value="${item.createTime}" pattern="yyyy-MM-dd HH:mm"/></td>
                         <td>
                             <div class="actions">
                                 <a class="btn btn-sm" href="${ctx}/prescriptions/view?id=${item.id}">查看</a>
-                                <c:if test="${not item.dispensed and not loginUser.patient}">
+                                <c:if test="${item.status eq 'ISSUED' and not loginUser.patient}">
                                     <form method="post" action="${ctx}/prescriptions/dispense" style="display:inline"
                                           onsubmit="return confirm('确认已按处方发药？状态将变为已发药。');">
                                         <input type="hidden" name="_csrf" value="${sessionScope.csrfToken}">

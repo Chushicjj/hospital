@@ -31,7 +31,7 @@
             <div class="detail-item"><div class="k">开方时间</div>
                 <div class="v"><fmt:formatDate value="${prescription.createTime}" pattern="yyyy-MM-dd HH:mm"/></div></div>
             <div class="detail-item"><div class="k">状态</div>
-                <div class="v"><span class="tag ${prescription.dispensed ? 'tag-ok' : 'tag-warn'}">${prescription.statusText}</span></div></div>
+                <div class="v"><span class="tag ${prescription.dispensed ? 'tag-ok' : (prescription.refunded ? '' : 'tag-warn')}">${prescription.statusText}</span></div></div>
             <div class="detail-item" style="grid-column:1/-1;"><div class="k">诊断</div>
                 <div class="v">${fn:escapeXml(prescription.diagnosis)}</div></div>
         </div>

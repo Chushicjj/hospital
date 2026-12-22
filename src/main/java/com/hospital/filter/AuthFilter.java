@@ -1,5 +1,6 @@
 package com.hospital.filter;
 
+import com.hospital.dao.UserDao;
 import com.hospital.entity.User;
 import com.hospital.util.Constants;
 import com.hospital.util.JsonUtil;
@@ -39,6 +40,8 @@ public class AuthFilter extends HttpFilter {
             "/api/security-question"));
     private static final String[] PREFIX_WHITELIST = {"/static/"};
 
+    private final UserDao userDao = new UserDao();
+
     @Override
     public void init(FilterConfig filterConfig) {
         // 无初始化参数
@@ -55,8 +58,16 @@ public class AuthFilter extends HttpFilter {
         }
         User user = SecurityUtil.currentUser(req);
         if (user != null) {
-            chain.doFilter(req, resp);
-            return;
+            // 每次请求核对数据库最新状态：禁用/删除账号后即使会话未销毁也会立即失效，
+            // 同时把角色、姓名等变更同步到 session，避免权限判断使用旧信息。
+            User fresh = userDao.findById(user.getId());
+            if (fresh == null || fresh.getStatus() == null || fresh.getStatus() != 1) {
+                SecurityUtil.logout(req);
+            } else {
+                SecurityUtil.refresh(req, fresh);
+                chain.doFilter(req, resp);
+                return;
+            }
         }
         if (WebUtil.isAjax(req)) {
             Map<String, Object> body = new LinkedHashMap<String, Object>();

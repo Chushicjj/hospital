@@ -10,6 +10,7 @@ import com.hospital.util.AppLog;
 import com.hospital.util.Constants;
 import com.hospital.util.DBUtil;
 import com.hospital.util.DateUtil;
+import com.hospital.util.LoginSessionRegistry;
 import com.hospital.util.PasswordUtil;
 import com.hospital.util.Roles;
 import com.hospital.util.ValidationUtil;
@@ -190,7 +191,7 @@ public class AuthService {
         if (!matched) {
             throw new BusinessException("手机号与账号预留信息不一致");
         }
-        return issueNewPassword(user, "by=phone");
+        return issueNewPassword(user, "phone");
     }
 
     /**
@@ -210,7 +211,7 @@ public class AuthService {
         if (!user.getEmail().trim().equalsIgnoreCase(mail)) {
             throw new BusinessException("邮箱与账号预留信息不一致");
         }
-        return issueNewPassword(user, "by=email");
+        return issueNewPassword(user, "email");
     }
 
     /**
@@ -230,7 +231,7 @@ public class AuthService {
         if (!PasswordUtil.verify(input, user.getSecuritySalt(), user.getSecurityAnswer())) {
             throw new BusinessException("密保答案不正确");
         }
-        return issueNewPassword(user, "by=question");
+        return issueNewPassword(user, "question");
     }
 
     /** 校验通过后签发随机新密码，并解除当日登录失败锁定。 */
@@ -239,6 +240,8 @@ public class AuthService {
         String salt = PasswordUtil.generateSalt();
         userDao.updatePassword(user.getId(), PasswordUtil.hash(newPassword, salt), salt);
         userDao.resetLoginFail(user.getId());
+        // 密码被重置后使该账号原在线会话立即失效
+        LoginSessionRegistry.invalidate(user.getId());
         AppLog.audit("PASSWORD", user.getUsername(), "reset", "by=" + channel);
         return newPassword;
     }
@@ -283,6 +286,7 @@ public class AuthService {
         String salt = PasswordUtil.generateSalt();
         userDao.updatePassword(userId, PasswordUtil.hash(newPassword, salt), salt);
         userDao.resetLoginFail(userId);
+        LoginSessionRegistry.invalidate(userId);
         AppLog.audit("PASSWORD", user.getUsername(), "reset", "by=" + operator);
         return newPassword;
     }

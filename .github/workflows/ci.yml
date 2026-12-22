@@ -12,8 +12,29 @@ permissions:
 
 jobs:
   build:
-    name: Test and package
+    name: Test, smoke test and package
     runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: "123456"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p123456"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      HOSPITAL_TEST_DB_HOST: 127.0.0.1
+      HOSPITAL_TEST_DB_PORT: "3306"
+      HOSPITAL_TEST_DB_USERNAME: root
+      HOSPITAL_TEST_DB_PASSWORD: "123456"
+      HOSPITAL_DB_USERNAME: root
+      HOSPITAL_DB_PASSWORD: "123456"
 
     steps:
       - name: Checkout
@@ -26,8 +47,18 @@ jobs:
           java-version: '8'
           cache: maven
 
-      - name: Build and run unit tests
+      - name: Build and run unit + integration tests
         run: mvn -B clean package
+
+      - name: Ensure MySQL client is available
+        run: |
+          command -v mysql >/dev/null || {
+            sudo apt-get update
+            sudo apt-get install -y mysql-client
+          }
+
+      - name: Smoke test with Tomcat 9
+        run: bash scripts/ci-smoke.sh
 
       - name: Upload WAR artifact
         uses: actions/upload-artifact@v4

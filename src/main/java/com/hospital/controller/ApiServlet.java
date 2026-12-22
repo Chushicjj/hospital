@@ -17,6 +17,7 @@ import com.hospital.util.WebUtil;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,12 @@ public class ApiServlet extends BaseServlet {
 
     private static final long serialVersionUID = 1L;
 
+    /** 密保问题查询限流：同一会话 10 分钟内最多查询 10 次 */
+    private static final String SQ_WINDOW_START = "securityQuestionWindowStart";
+    private static final String SQ_WINDOW_COUNT = "securityQuestionWindowCount";
+    private static final long SQ_WINDOW_MS = 10 * 60 * 1000L;
+    private static final int SQ_MAX_PER_WINDOW = 10;
+
     private final PatientService patientService = new PatientService();
     private final UserService userService = new UserService();
     private final DoctorService doctorService = new DoctorService();
@@ -45,6 +52,10 @@ public class ApiServlet extends BaseServlet {
         User user = currentUser(req);
         if ("/api/security-question".equals(path)) {
             // 找回密码页使用：按用户名查询密保问题（白名单接口，仅返回问题文本）
+            if (!allowSecurityQuestionLookup(req)) {
+                WebUtil.writeJson(resp, 429, error("查询过于频繁，请稍后再试"));
+                return;
+            }
             String username = WebUtil.param(req, "username", "");
             String question = authService.findSecurityQuestion(username);
             Map<String, Object> body = new LinkedHashMap<String, Object>();
@@ -143,6 +154,25 @@ public class ApiServlet extends BaseServlet {
             result.add(item);
         }
         WebUtil.writeJson(resp, result);
+    }
+
+    /** 会话级滑动窗口限流，降低用户名枚举与密保问题探测速度。 */
+    private boolean allowSecurityQuestionLookup(HttpServletRequest req) {
+        HttpSession session = req.getSession(true);
+        long now = System.currentTimeMillis();
+        Object start = session.getAttribute(SQ_WINDOW_START);
+        int count = 0;
+        if (start instanceof Long && now - (Long) start < SQ_WINDOW_MS) {
+            Object old = session.getAttribute(SQ_WINDOW_COUNT);
+            count = old instanceof Integer ? (Integer) old : 0;
+        } else {
+            session.setAttribute(SQ_WINDOW_START, now);
+        }
+        if (count >= SQ_MAX_PER_WINDOW) {
+            return false;
+        }
+        session.setAttribute(SQ_WINDOW_COUNT, count + 1);
+        return true;
     }
 
     private Map<String, Object> error(String message) {

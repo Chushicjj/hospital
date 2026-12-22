@@ -1,29 +1,44 @@
 package com.hospital.service;
 
+import com.hospital.dao.AdmissionDao;
 import com.hospital.dao.AppointmentDao;
 import com.hospital.dao.BillDao;
+import com.hospital.dao.MedicineDao;
 import com.hospital.dao.PatientDao;
+import com.hospital.dao.PrescriptionDao;
+import com.hospital.entity.Admission;
 import com.hospital.entity.Appointment;
 import com.hospital.entity.Bill;
 import com.hospital.entity.Patient;
+import com.hospital.entity.Prescription;
+import com.hospital.entity.PrescriptionItem;
 import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
 import com.hospital.exception.ForbiddenException;
 import com.hospital.util.AppLog;
 import com.hospital.util.Constants;
+import com.hospital.util.DBUtil;
 import com.hospital.util.PageResult;
 import com.hospital.util.ValidationUtil;
 
+import java.sql.Connection;
 import java.util.Date;
 
 /**
  * 收费业务：缴费、退费与收费单查询。
+ *
+ * <p>退费不只改收费单状态，还会在同一事务内联动业务单据：
+ * 挂号退费 -> 取消待就诊挂号；处方退费 -> 回退药品库存并标记处方已退费；
+ * 住院押金退费 -> 仅允许已出院患者办理，避免在院期间押金被抽走。
  */
 public class BillService {
 
     private final BillDao billDao = new BillDao();
     private final PatientDao patientDao = new PatientDao();
     private final AppointmentDao appointmentDao = new AppointmentDao();
+    private final PrescriptionDao prescriptionDao = new PrescriptionDao();
+    private final MedicineDao medicineDao = new MedicineDao();
+    private final AdmissionDao admissionDao = new AdmissionDao();
 
     public PageResult<Bill> page(String keyword, String status, String bizType, User user,
                                  int pageNo, int pageSize) {
@@ -106,18 +121,80 @@ public class BillService {
         AppLog.audit("BILL", operator.getUsername(), "pay", bill.getBillNo() + " amount=" + bill.getAmount());
     }
 
-    /** 退费：仅管理员，且只有已缴费的单据可以退。 */
+    /** 退费：仅管理员，且只有已缴费的单据可以退，同时联动业务单据与库存。 */
     public void refund(Integer id, User operator) {
         if (!operator.isAdmin()) {
             throw new ForbiddenException("只有管理员可以办理退费");
         }
-        Bill bill = get(id);
+        final Bill bill = get(id);
         if (!Constants.BILL_PAID.equals(bill.getStatus())) {
             throw new BusinessException("只有已缴费的单据可以退费");
         }
-        if (billDao.refund(id, operator.getId()) == 0) {
-            throw new BusinessException("退费失败，请刷新后重试");
+
+        final Appointment appointment;
+        final Prescription prescription;
+        final Admission admission;
+        if (Constants.BIZ_REG.equals(bill.getBizType())) {
+            prescription = null;
+            admission = null;
+            appointment = appointmentDao.findById(bill.getBizId());
+            if (appointment == null) {
+                throw new BusinessException("关联的挂号单不存在，无法退费");
+            }
+            if (!Constants.APPT_BOOKED.equals(appointment.getStatus())) {
+                throw new BusinessException("挂号单当前状态为「" + appointment.getStatusText()
+                        + "」，只有待就诊挂号可以退费");
+            }
+        } else if (Constants.BIZ_PRESCRIPTION.equals(bill.getBizType())) {
+            appointment = null;
+            admission = null;
+            prescription = prescriptionDao.findById(bill.getBizId());
+            if (prescription == null) {
+                throw new BusinessException("关联的处方不存在，无法退费");
+            }
+            if (prescription.isDispensed()) {
+                throw new BusinessException("处方已发药，不能直接退费（需先办理退药）");
+            }
+            if (!Constants.PRES_ISSUED.equals(prescription.getStatus())) {
+                throw new BusinessException("处方当前状态为「" + prescription.getStatusText() + "」，不能退费");
+            }
+        } else if (Constants.BIZ_ADMISSION.equals(bill.getBizType())) {
+            appointment = null;
+            prescription = null;
+            admission = admissionDao.findById(bill.getBizId());
+            if (admission == null) {
+                throw new BusinessException("关联的住院记录不存在，无法退费");
+            }
+            if (admission.isInHospital()) {
+                throw new BusinessException("患者仍在院，不能退住院押金，请先办理出院");
+            }
+        } else {
+            throw new BusinessException("不支持的收费业务类型：" + bill.getBizType());
         }
-        AppLog.audit("BILL", operator.getUsername(), "refund", bill.getBillNo() + " amount=" + bill.getAmount());
+
+        DBUtil.inTransaction(new DBUtil.TxCallback<Void>() {
+            @Override
+            public Void execute(Connection conn) {
+                if (billDao.refund(conn, bill.getId(), operator.getId()) == 0) {
+                    throw new BusinessException("退费失败，单据状态可能已变更，请刷新后重试");
+                }
+                if (appointment != null) {
+                    if (appointmentDao.updateStatus(conn, appointment.getId(), Constants.APPT_CANCELLED) == 0) {
+                        throw new BusinessException("挂号状态已变更，退费已撤销");
+                    }
+                }
+                if (prescription != null) {
+                    if (prescriptionDao.updateStatus(conn, prescription.getId(), Constants.PRES_REFUNDED) == 0) {
+                        throw new BusinessException("处方状态已变更，退费已撤销");
+                    }
+                    for (PrescriptionItem item : prescription.getItems()) {
+                        medicineDao.restoreStock(conn, item.getMedicineId(), item.getQuantity());
+                    }
+                }
+                return null;
+            }
+        });
+        AppLog.audit("BILL", operator.getUsername(), "refund",
+                bill.getBillNo() + " amount=" + bill.getAmount() + " biz=" + bill.getBizType() + "#" + bill.getBizId());
     }
 }

@@ -15,6 +15,7 @@ import com.hospital.entity.Prescription;
 import com.hospital.entity.PrescriptionItem;
 import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
+import com.hospital.exception.DataAccessException;
 import com.hospital.exception.ForbiddenException;
 import com.hospital.util.AppLog;
 import com.hospital.util.BillNoUtil;
@@ -132,25 +133,34 @@ public class PrescriptionService {
         bill.setStatus(Constants.BILL_UNPAID);
 
         final List<PrescriptionItem> finalItems = items;
-        int prescriptionId = DBUtil.inTransaction(new DBUtil.TxCallback<Integer>() {
-            @Override
-            public Integer execute(Connection conn) {
-                int id = prescriptionDao.insert(conn, prescription);
-                for (PrescriptionItem item : finalItems) {
-                    item.setPrescriptionId(id);
-                }
-                prescriptionDao.batchInsertItems(conn, finalItems);
-                for (PrescriptionItem item : finalItems) {
-                    // 原子扣减：库存不足时返回 0 行，抛异常触发整体回滚
-                    if (medicineDao.deductStock(conn, item.getMedicineId(), item.getQuantity()) == 0) {
-                        throw new BusinessException("药品库存不足，处方已撤销");
+        int prescriptionId;
+        try {
+            prescriptionId = DBUtil.inTransaction(new DBUtil.TxCallback<Integer>() {
+                @Override
+                public Integer execute(Connection conn) {
+                    int id = prescriptionDao.insert(conn, prescription);
+                    for (PrescriptionItem item : finalItems) {
+                        item.setPrescriptionId(id);
                     }
+                    prescriptionDao.batchInsertItems(conn, finalItems);
+                    for (PrescriptionItem item : finalItems) {
+                        // 原子扣减：库存不足时返回 0 行，抛异常触发整体回滚
+                        if (medicineDao.deductStock(conn, item.getMedicineId(), item.getQuantity()) == 0) {
+                            throw new BusinessException("药品库存不足，处方已撤销");
+                        }
+                    }
+                    bill.setBizId(id);
+                    billDao.insert(conn, bill);
+                    return id;
                 }
-                bill.setBizId(id);
-                billDao.insert(conn, bill);
-                return id;
+            });
+        } catch (DataAccessException e) {
+            // 并发提交时由 uk_pres_record 唯一索引兜底，避免一份病历开出两张处方
+            if (DBUtil.isDuplicateKey(e)) {
+                throw new BusinessException("该病历已开过处方，请勿重复开方");
             }
-        });
+            throw e;
+        }
         AppLog.audit("PRESCRIPTION", operator.getUsername(), "create",
                 "record=" + record.getId() + ", items=" + finalItems.size() + ", amount=" + totalAmount);
         return prescriptionId;
@@ -214,6 +224,9 @@ public class PrescriptionService {
     /** 发药：待发药 -> 已发药，护士、管理员或开方医生可操作。 */
     public void dispense(Integer id, User operator) {
         final Prescription prescription = getScoped(id, operator);
+        if (prescription.isRefunded()) {
+            throw new BusinessException("该处方已退费，不能发药");
+        }
         if (prescription.isDispensed()) {
             throw new BusinessException("该处方已发药，无需重复操作");
         }

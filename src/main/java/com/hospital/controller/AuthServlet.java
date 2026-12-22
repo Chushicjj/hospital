@@ -4,6 +4,7 @@ import com.hospital.dto.RegisterForm;
 import com.hospital.entity.User;
 import com.hospital.exception.BusinessException;
 import com.hospital.service.AuthService;
+import com.hospital.util.CaptchaUtil;
 import com.hospital.util.Constants;
 import com.hospital.util.LoginSessionRegistry;
 import com.hospital.util.SecurityUtil;
@@ -28,6 +29,12 @@ import java.net.URLEncoder;
 public class AuthServlet extends BaseServlet {
 
     private static final long serialVersionUID = 1L;
+
+    /** 找回密码会话级防爆破：15 分钟内最多失败 5 次 */
+    private static final String FORGOT_FAIL_COUNT = "forgotFailCount";
+    private static final String FORGOT_LOCK_UNTIL = "forgotLockUntil";
+    private static final int MAX_FORGOT_FAIL = 5;
+    private static final long FORGOT_LOCK_MS = 15 * 60 * 1000L;
 
     private final AuthService authService = new AuthService();
 
@@ -63,7 +70,7 @@ public class AuthServlet extends BaseServlet {
         req.setAttribute("username", username);
         req.setAttribute("rememberChecked", "1".equals(remember));
         try {
-            verifyCaptcha(req);
+            CaptchaUtil.verifyAndConsume(req);
             User user = authService.login(username, password);
             // 单账号单会话：该账号已在其他终端登录时拒绝本次登录（PPT「会话已占用：阻止重复登录」）
             if (LoginSessionRegistry.isOccupied(user.getId())) {
@@ -123,26 +130,6 @@ public class AuthServlet extends BaseServlet {
         resp.addCookie(cookie);
     }
 
-    /** 校验图形验证码：必须存在、未过期、忽略大小写一致。 */
-    private void verifyCaptcha(HttpServletRequest req) {
-        HttpSession session = req.getSession();
-        Object expected = session.getAttribute(Constants.CAPTCHA_CODE);
-        Object issuedAt = session.getAttribute(Constants.CAPTCHA_TIME);
-        session.removeAttribute(Constants.CAPTCHA_CODE);
-        session.removeAttribute(Constants.CAPTCHA_TIME);
-        String input = WebUtil.param(req, "captcha");
-        if (expected == null || input == null || input.isEmpty()) {
-            throw new BusinessException("请输入验证码");
-        }
-        long time = issuedAt instanceof Long ? (Long) issuedAt : 0L;
-        if (System.currentTimeMillis() - time > Constants.CAPTCHA_TTL) {
-            throw new BusinessException("验证码已过期，请点击图片刷新");
-        }
-        if (!expected.toString().equalsIgnoreCase(input)) {
-            throw new BusinessException("验证码错误，请重新输入");
-        }
-    }
-
     private void doLogout(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         User user = currentUser(req);
         SecurityUtil.logout(req);
@@ -192,7 +179,14 @@ public class AuthServlet extends BaseServlet {
         String username = WebUtil.param(req, "username");
         req.setAttribute("method", method);
         req.setAttribute("username", username);
+        if (isForgotLocked(req)) {
+            req.setAttribute("error", "找回密码尝试次数过多，请 15 分钟后再试");
+            forward(req, resp, "forgot");
+            return;
+        }
         try {
+            // 每次找回都必须通过图形验证码，防止脚本批量猜解密保答案/手机号
+            CaptchaUtil.verifyAndConsume(req);
             String newPassword;
             if ("question".equals(method)) {
                 String answer = WebUtil.param(req, "answer");
@@ -207,15 +201,57 @@ public class AuthServlet extends BaseServlet {
                 req.setAttribute("email", email);
                 newPassword = authService.resetPasswordByEmail(username, email);
             }
+            clearForgotFail(req);
             req.setAttribute("newPassword", newPassword);
             req.setAttribute("info", "身份校验通过，系统已为您重置密码");
             forward(req, resp, "forgot");
         } catch (BusinessException e) {
+            recordForgotFail(req);
             req.setAttribute("error", e.getMessage());
             if ("question".equals(method)) {
                 req.setAttribute("securityQuestion", authService.findSecurityQuestion(username));
             }
             forward(req, resp, "forgot");
+        }
+    }
+
+    private boolean isForgotLocked(HttpServletRequest req) {
+        HttpSession session = req.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        Object until = session.getAttribute(FORGOT_LOCK_UNTIL);
+        if (!(until instanceof Long)) {
+            return false;
+        }
+        if (System.currentTimeMillis() < (Long) until) {
+            return true;
+        }
+        // 锁定期已过，自动解除
+        session.removeAttribute(FORGOT_LOCK_UNTIL);
+        session.removeAttribute(FORGOT_FAIL_COUNT);
+        return false;
+    }
+
+    private void recordForgotFail(HttpServletRequest req) {
+        HttpSession session = req.getSession(true);
+        int count = 0;
+        Object old = session.getAttribute(FORGOT_FAIL_COUNT);
+        if (old instanceof Integer) {
+            count = (Integer) old;
+        }
+        count++;
+        session.setAttribute(FORGOT_FAIL_COUNT, count);
+        if (count >= MAX_FORGOT_FAIL) {
+            session.setAttribute(FORGOT_LOCK_UNTIL, System.currentTimeMillis() + FORGOT_LOCK_MS);
+        }
+    }
+
+    private void clearForgotFail(HttpServletRequest req) {
+        HttpSession session = req.getSession(false);
+        if (session != null) {
+            session.removeAttribute(FORGOT_FAIL_COUNT);
+            session.removeAttribute(FORGOT_LOCK_UNTIL);
         }
     }
 }

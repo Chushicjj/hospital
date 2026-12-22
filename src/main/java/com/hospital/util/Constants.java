@@ -42,6 +42,7 @@ public final class Constants {
     /** 处方状态 */
     public static final String PRES_ISSUED = "ISSUED";
     public static final String PRES_DISPENSED = "DISPENSED";
+    public static final String PRES_REFUNDED = "REFUNDED";
 
     /** 住院状态 */
     public static final String ADM_IN_HOSPITAL = "IN_HOSPITAL";

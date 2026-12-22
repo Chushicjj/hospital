@@ -69,6 +69,12 @@ public class BillDao extends BaseDao {
                 + "WHERE id = ? AND status = 'PAID'", operatorId, id);
     }
 
+    /** 事务内退费，与业务单据状态回滚/库存回退保持原子性。 */
+    public int refund(Connection conn, Integer id, Integer operatorId) {
+        return update(conn, "UPDATE bill SET status = 'REFUNDED', operator_id = ? "
+                + "WHERE id = ? AND status = 'PAID'", operatorId, id);
+    }
+
     /** 取消挂号时，将未缴费单作废；与挂号状态在同一事务中更新。 */
     public int cancelUnpaidRegistration(Connection conn, Integer appointmentId, Integer operatorId) {
         return update(conn, "UPDATE bill SET status = 'CANCELLED', operator_id = ? "

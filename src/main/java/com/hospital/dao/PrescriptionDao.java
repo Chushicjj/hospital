@@ -107,7 +107,7 @@ public class PrescriptionDao extends BaseDao {
     }
 
     public int updateStatus(Connection conn, Integer id, String status) {
-        // 只允许待发药处方变更为已发药，防止并发请求重复发药。
+        // 只允许待发药处方流转为已发药/已退费，防止并发请求覆盖终态。
         return update(conn, "UPDATE prescription SET status = ? WHERE id = ? AND status = 'ISSUED'", status, id);
     }
 
